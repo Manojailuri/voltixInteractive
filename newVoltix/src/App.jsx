@@ -51,77 +51,6 @@ function Icon({ name, size = 28 }) {
   return null;
 }
 
-/* Painted background: brushed light shape behind the cans plus hand-drawn doodles around them.
-   The 3D scene moves both through CSS variables on .paint as you scroll. */
-const DOODLES = [
-  // bubbles
-  { d: 'M53 -62 a7 7 0 1 0 -14 0 a7 7 0 1 0 14 0' },
-  { d: 'M64.5 -46 a4.5 4.5 0 1 0 -9 0 a4.5 4.5 0 1 0 9 0' },
-  { d: 'M43 -38 a3 3 0 1 0 -6 0 a3 3 0 1 0 6 0' },
-  { d: 'M69 -74 a3 3 0 1 0 -6 0 a3 3 0 1 0 6 0' },
-  // lightning bolt
-  { d: 'M-42 -50 L-55 -27 L-45 -27 L-53 -6 L-35 -33 L-45 -33 L-37 -50 Z' },
-  // sparkle
-  { d: 'M-52 26 Q-50 37 -40 39 Q-50 41 -52 52 Q-54 41 -64 39 Q-54 37 -52 26 Z' },
-  // citrus slice
-  { d: 'M66 26 a13 13 0 1 0 -26 0 a13 13 0 1 0 26 0' },
-  { d: 'M62.5 26 a9.5 9.5 0 1 0 -19 0 a9.5 9.5 0 1 0 19 0' },
-  { d: 'M53 26 L53 16.5 M53 26 L61 21.5 M53 26 L61 30.5 M53 26 L53 35.5 M53 26 L45 30.5 M53 26 L45 21.5' },
-  // squiggle
-  { d: 'M-34 68 q6 -7 12 0 t12 0 t12 0 t12 0 t12 0' },
-  // spiral
-  { d: 'M-64 -72 a3 3 0 1 1 3 3 a6 6 0 1 1 -6 -6 a9 9 0 1 1 9 9 a12 12 0 1 1 -12 -12' },
-  // motion lines
-  { d: 'M40 52 l15 -5 M42 60 l17 -5 M45 68 l12 -4' },
-  // little crosses and dots
-  { d: 'M72 -6 l6 6 m0 -6 l-6 6' },
-  { d: 'M-74 6 l5 5 m0 -5 l-5 5' },
-  { d: 'M-66 -12 a2.5 2.5 0 1 0 -5 0 a2.5 2.5 0 1 0 5 0' },
-  { d: 'M30 -82 l4 -8 M38 -80 l7 -5 M26 -78 l-2 -8' },
-];
-
-function Paint({ section }) {
-  const reduced = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  return (
-    <div className="paint" aria-hidden="true">
-      <svg width="0" height="0" style={{ position: 'absolute' }}>
-        <defs>
-          <filter id="brush" x="-10%" y="-10%" width="120%" height="120%">
-            <feTurbulence type="fractalNoise" baseFrequency="0.01 0.045" numOctaves="3" seed="3" result="n" />
-            <feDisplacementMap in="SourceGraphic" in2="n" scale="5" xChannelSelector="R" yChannelSelector="G" />
-          </filter>
-          <filter id="boil" x="-5%" y="-5%" width="110%" height="110%">
-            <feTurbulence type="fractalNoise" baseFrequency="0.06" numOctaves="1" seed="1" result="n">
-              {!reduced && <animate attributeName="seed" values="1;2;3;4" dur="0.5s" repeatCount="indefinite" calcMode="discrete" />}
-            </feTurbulence>
-            <feDisplacementMap in="SourceGraphic" in2="n" scale="1.6" />
-          </filter>
-          <radialGradient id="paper" cx="45%" cy="45%" r="65%">
-            <stop offset="0" stopColor="#f6f8f0" />
-            <stop offset="0.7" stopColor="#e9eedf" />
-            <stop offset="1" stopColor="#dfe7cf" />
-          </radialGradient>
-        </defs>
-      </svg>
-      <div className="blob">
-        <svg viewBox="-110 -110 220 220" preserveAspectRatio="none">
-          <path className="blob-under" filter="url(#brush)" d="M0 -96 C52 -98 96 -60 97 -4 C98 50 62 95 4 97 C-54 99 -97 58 -96 2 C-95 -52 -54 -94 0 -96 Z" transform="rotate(4) scale(1.022 1.01)" />
-          <path className="blob-main" filter="url(#brush)" d="M0 -96 C52 -98 96 -60 97 -4 C98 50 62 95 4 97 C-54 99 -97 58 -96 2 C-95 -52 -54 -94 0 -96 Z" />
-        </svg>
-      </div>
-      <div className="doodles">
-        <svg key={section} viewBox="-100 -100 200 200">
-          <g filter="url(#boil)">
-            {DOODLES.map((x, i) => (
-              <path key={i} d={x.d} pathLength="1" style={{ '--i': i }} />
-            ))}
-          </g>
-        </svg>
-      </div>
-    </div>
-  );
-}
-
 function Logo({ className = '' }) {
   return <span className={`logo ${className}`}>VOLTIX<sup>®</sup></span>;
 }
@@ -197,8 +126,6 @@ export default function App() {
         <p>Chilling the can…</p>
       </div>
 
-      <Paint section={active} />
-
       <canvas ref={canvasRef} className={`stage ${fallback ? 'off' : ''}`} aria-hidden="true" />
 
       <header className={`nav ${scrolled ? 'solid' : ''}`}>
@@ -220,7 +147,7 @@ export default function App() {
       </nav>
 
       <main>
-        <section id="top" className={`hero${inCls('top')}`} data-can="x:0.2;y:0.01;rx:0.08;s:0.9;spin:1;glow:1;ca:1;bx:1.12;by:0.5;bw:1;bh:1.2;brot:-14" data-can-m="x:0;y:0.12;rx:0.08;s:0.6;spin:1;glow:1;ca:1;bx:0.5;by:0.33;bw:0.55;bh:0.48;brot:-8">
+        <section id="top" className={`hero${inCls('top')}`} data-can="x:0;y:0.01;rx:0.08;s:0.92;spin:1;word:1;glow:0.8" data-can-m="x:0;y:0.12;rx:0.08;s:0.6;spin:1;word:1;glow:0.8">
           {fallback && <img className="fallback-can" src={FALLBACK_IMG} alt="Voltix Electric Citrus can" />}
           <div className="drag" data-drag>
             {!fallback && <span className="hint"><Icon name="spin" /> Drag to spin</span>}
@@ -233,16 +160,16 @@ export default function App() {
                 <a href="#find" className="btn btn-lime">Find a store</a>
                 <a href="#nutrition" className="btn btn-ghost">What’s inside</a>
               </div>
-              <dl className="hero-stats">
-                <div><dt>Energy</dt><dd>110<small>kcal</small></dd></div>
-                <div><dt>Caffeine</dt><dd>32<small>mg</small></dd></div>
-                <div><dt>B3 · B6 · B12</dt><dd>100<small>% RDA</small></dd></div>
-              </dl>
             </div>
+            <dl className="hero-stats">
+              <div><dt>Energy</dt><dd>110<small>kcal</small></dd></div>
+              <div><dt>Caffeine</dt><dd>32<small>mg</small></dd></div>
+              <div><dt>B3 · B6 · B12</dt><dd>100<small>% RDA</small></dd></div>
+            </dl>
           </div>
         </section>
 
-        <section id="benefits" className={`section${inCls('benefits')}`} data-can="x:0.25;y:0;ry:-0.1;rz:-0.14;s:0.86;glow:0.5;bx:1.18;by:0.55;bw:1;bh:1.15;brot:10" data-can-m="x:0;y:0.24;ry:-0.1;rz:-0.12;s:0.48;glow:0.5;bx:0.5;by:0.26;bw:0.5;bh:0.42;brot:6">
+        <section id="benefits" className={`section${inCls('benefits')}`} data-can="x:0.25;y:0;ry:-0.1;rz:-0.14;s:0.86;glow:0.5" data-can-m="x:0;y:0.24;ry:-0.1;rz:-0.12;s:0.48;glow:0.5">
           <div className="wrap">
             <div className="panel col-left">
               <h2>Built for the long afternoon.</h2>
@@ -263,7 +190,7 @@ export default function App() {
           </div>
         </section>
 
-        <section id="flavor" className={`section${inCls('flavor')}`} data-can="x:-0.2;y:0.17;rz:1.95;s:0.62;glow:0.35;pour:1;gx:-0.31;gy:-0.38;gs:0.9;bx:-0.18;by:0.45;bw:1;bh:1.2;brot:16" data-can-m="x:0.1;y:0.3;rz:1.95;s:0.42;glow:0.35;pour:1;gx:-0.17;gy:0;gs:0.5;bx:0.45;by:0.27;bw:0.52;bh:0.44;brot:-6">
+        <section id="flavor" className={`section${inCls('flavor')}`} data-can="x:-0.2;y:0.17;rz:1.95;s:0.62;glow:0.35;pour:1;gx:-0.31;gy:-0.38;gs:0.9" data-can-m="x:0.1;y:0.3;rz:1.95;s:0.42;glow:0.35;pour:1;gx:-0.17;gy:0;gs:0.5">
           <div className="wrap">
             <div className="panel col-right">
               <h2>Sharp citrus.<br />Fine bubbles.<br />Ice cold.</h2>
@@ -280,7 +207,7 @@ export default function App() {
           </div>
         </section>
 
-        <section id="nutrition" className={`section nutrition${inCls('nutrition')}`} data-can="x:0.31;y:0;ry:0.5;s:1;glow:0.25;bx:1.3;by:0.5;bw:0.9;bh:1.2;brot:-8" data-can-m="x:0;y:0.22;ry:0.5;s:0.55;glow:0.25;bx:0.5;by:0.26;bw:0.5;bh:0.44;brot:4">
+        <section id="nutrition" className={`section nutrition${inCls('nutrition')}`} data-can="x:0.31;y:0;ry:0.5;s:1;glow:0.25" data-can-m="x:0;y:0.22;ry:0.5;s:0.55;glow:0.25">
           <div className="wrap">
             <div className="panel col-wide">
               <h2>Read the back of the can.</h2>
@@ -314,9 +241,9 @@ export default function App() {
           </div>
         </section>
 
-        <section id="find" className={`section find${inCls('find')}`} data-can="x:0;y:0.14;rx:0.32;s:0.6;spin:1;glow:1;crack:1;cb:1;bx:0.5;by:0.14;bw:0.8;bh:0.46;brot:0" data-can-m="x:0;y:0.2;rx:0.3;s:0.48;spin:1;glow:1;crack:1;cb:1;bx:0.5;by:0.26;bw:0.62;bh:0.42;brot:0">
+        <section id="find" className={`section find${inCls('find')}`} data-can="x:0;y:0.14;rx:0.32;s:0.6;spin:1;glow:0.7;crack:1;cb:1" data-can-m="x:0;y:0.2;rx:0.3;s:0.48;spin:1;glow:0.7;crack:1;cb:1">
           <div className="wrap">
-            <div className="find-copy panel">
+            <div className="find-copy">
               <h2>Crack one open.</h2>
               <p className="lead">Voltix Electric Citrus, 250 ml. In the fridge aisle near you.</p>
               <div className="actions center">

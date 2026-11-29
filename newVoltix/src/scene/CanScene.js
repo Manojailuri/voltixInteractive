@@ -8,16 +8,14 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
   data-can-m overrides it on narrow screens. The can eases between them as you scroll.
     x, y  position as a fraction of the visible width / height (y up)
     rx rz tilt in radians, ry turn in full rotations (0.5 = back of can)
-    s     scale, spin  auto-rotate amount 0..1, glow  ribbon strength
+    s     scale, spin  auto-rotate amount 0..1, word  wordmark opacity, glow  ribbon strength
     pour  1 = play the pour into the glass (gx, gy glass position as fractions, gs glass scale)
     crack 1 = pop the tab with a fizz burst when the section arrives
     ca, cb  bring in the extra cans: ca = floating hero formation, cb = lined-up pack
-    bx, by, bw, bh, brot  the painted light shape behind the cans (CSS layer .paint):
-          centre as viewport fractions, size as a scale of 130vmax, rotation in degrees
 */
 
-const KEYS = ['x', 'y', 'rx', 'ry', 'rz', 's', 'spin', 'glow', 'pour', 'gx', 'gy', 'gs', 'crack', 'ca', 'cb', 'bx', 'by', 'bw', 'bh', 'brot'];
-const BASE_KF = { x: 0, y: 0, rx: 0, ry: 0, rz: 0, s: 1, spin: 0, glow: 0.6, pour: 0, gx: -0.31, gy: -0.38, gs: 0.9, crack: 0, ca: 0, cb: 0, bx: 1.12, by: 0.5, bw: 1, bh: 1.2, brot: -14 };
+const KEYS = ['x', 'y', 'rx', 'ry', 'rz', 's', 'spin', 'word', 'glow', 'pour', 'gx', 'gy', 'gs', 'crack', 'ca', 'cb'];
+const BASE_KF = { x: 0, y: 0, rx: 0, ry: 0, rz: 0, s: 1, spin: 0, word: 0, glow: 0.6, pour: 0, gx: -0.31, gy: -0.38, gs: 0.9, crack: 0, ca: 0, cb: 0 };
 const TAU = Math.PI * 2;
 const LIME = '#c8f031';
 
@@ -77,6 +75,45 @@ function makeDropletNormals(size = 1024, count = 1100) {
   return tex;
 }
 
+/* Faint VOLTIX wordmark that sits behind the can in the hero. */
+function makeWordmark() {
+  const c = document.createElement('canvas');
+  c.width = 2048; c.height = 560;
+  const ctx = c.getContext('2d');
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const draw = () => {
+    ctx.clearRect(0, 0, c.width, c.height);
+    if ('fontStretch' in ctx) ctx.fontStretch = 'expanded';
+    ctx.font = 'italic 900 420px Archivo, "Arial Black", Impact, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const w = ctx.measureText('VOLTIX').width;
+    const k = Math.min(1, (c.width * 0.94) / w);
+    ctx.save();
+    ctx.translate(c.width / 2, c.height / 2 + 16);
+    ctx.scale(k, k);
+    const g = ctx.createLinearGradient(0, -210, 0, 210);
+    g.addColorStop(0, 'rgba(200,240,49,0.12)');
+    g.addColorStop(1, 'rgba(200,240,49,0.01)');
+    ctx.fillStyle = g;
+    ctx.fillText('VOLTIX', 0, 0);
+    ctx.lineWidth = 2.5 / k;
+    ctx.strokeStyle = 'rgba(214,247,90,0.22)';
+    ctx.strokeText('VOLTIX', 0, 0);
+    ctx.restore();
+    tex.needsUpdate = true;
+  };
+  draw();
+  if (document.fonts && document.fonts.load) {
+    document.fonts.load('italic 900 100px Archivo').then(draw).catch(() => {});
+  }
+  return new THREE.Mesh(
+    new THREE.PlaneGeometry(1, c.height / c.width),
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, fog: false })
+  );
+}
+
 /* Glowing lime ribbon orbiting the can: the label swoosh, in 3D. */
 function makeRibbon({ radius, rise, turns, tilt, speed, offset, thickness, phase }) {
   const pts = [];
@@ -89,7 +126,7 @@ function makeRibbon({ radius, rise, turns, tilt, speed, offset, thickness, phase
       Math.sin(a) * radius
     ));
   }
-  const geo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 700, thickness, 8, false);
+  const geo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 260, thickness, 6, false);
   const mat = new THREE.ShaderMaterial({
     uniforms: {
       uTime: { value: 0 }, uSpeed: { value: speed }, uOffset: { value: offset },
@@ -144,7 +181,7 @@ function makeBubbles(count) {
   const mat = new THREE.ShaderMaterial({
     uniforms: {
       uTime: { value: 0 }, uPR: { value: 1 }, uHeight: { value: 14 },
-      uOpacity: { value: 0.35 }, uColor: { value: new THREE.Color('#d4f07a') },
+      uOpacity: { value: 0.26 }, uColor: { value: new THREE.Color('#d4f07a') },
     },
     vertexShader: /* glsl */`
       attribute float aSpeed; attribute float aSize; attribute float aPhase;
@@ -217,19 +254,19 @@ function makeCan(labelTex, drops, anisotropy) {
   const alu = new THREE.MeshPhysicalMaterial({ color: '#dfe3e8', metalness: 1, roughness: 0.24 });
   const aluDark = new THREE.MeshPhysicalMaterial({ color: '#b9bec6', metalness: 1, roughness: 0.34 });
 
-  const label = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, LABEL_H, 160, 1, true), labelMat);
+  const label = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, LABEL_H, 96, 1, true), labelMat);
   can.add(label);
 
   const bottom = new THREE.LatheGeometry([
     v(0, -half - 0.1), v(0.45, -half - 0.14), v(0.7, -half - 0.23), v(0.78, -half - 0.28),
     v(0.85, -half - 0.27), v(0.93, -half - 0.2), v(0.985, -half - 0.1), v(1, -half + 0.02),
-  ], 128);
+  ], 64);
   can.add(new THREE.Mesh(bottom, alu));
 
   const shoulder = new THREE.LatheGeometry([
     v(1, half - 0.03), v(1, half + 0.02), v(0.99, half + 0.12), v(0.955, half + 0.22),
     v(0.905, half + 0.3), v(0.875, half + 0.34),
-  ], 128);
+  ], 64);
   can.add(new THREE.Mesh(shoulder, limeMat));
 
   const lidY = half + 0.325;
@@ -237,7 +274,7 @@ function makeCan(labelTex, drops, anisotropy) {
     v(0.875, half + 0.34), v(0.872, half + 0.38), v(0.89, half + 0.42), v(0.885, half + 0.46),
     v(0.86, half + 0.48), v(0.835, half + 0.46), v(0.825, half + 0.42), v(0.82, half + 0.36),
     v(0.78, lidY + 0.005), v(0.4, lidY), v(0, lidY - 0.005),
-  ], 128);
+  ], 64);
   can.add(new THREE.Mesh(rim, alu));
 
   const groove = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.012, 8, 96), aluDark);
@@ -591,12 +628,13 @@ export function createCanScene({ canvas, labelUrl, onProgress = () => {}, onRead
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const narrow = () => window.innerWidth < 760;
 
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
-  renderer.setClearColor(0x000000, 0);
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.85;
+  renderer.toneMappingExposure = 0.9;
 
   const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#0b1728');
+  scene.fog = new THREE.Fog('#0b1728', 16.5, 27);
   const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
   camera.position.set(0, 0, 14);
 
@@ -613,16 +651,36 @@ export function createCanScene({ canvas, labelUrl, onProgress = () => {}, onRead
   blueRim.position.set(4.5, -1.5, -2.5);
   scene.add(key, limeRim, blueRim);
 
-  // The background is painted in CSS (.paint) underneath this transparent canvas.
-  const paint = document.querySelector('.paint');
-  const paintVars = {};
-  const setVar = (k, v) => {
-    if (!paint) return;
-    const str = v.toFixed(4);
-    if (paintVars[k] !== str) { paintVars[k] = str; paint.style.setProperty(k, str); }
-  };
+  // Backdrop: deep can-navy with a soft lime halo that follows the can.
+  const backdrop = new THREE.Mesh(
+    new THREE.PlaneGeometry(80, 40),
+    new THREE.ShaderMaterial({
+      uniforms: { uCenter: { value: new THREE.Vector2() }, uGlow: { value: 1 } },
+      vertexShader: /* glsl */`
+        varying vec2 vP;
+        void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: /* glsl */`
+        varying vec2 vP; uniform vec2 uCenter; uniform float uGlow;
+        void main(){
+          vec2 d = vP - uCenter; d.y *= 0.75;
+          float r2 = dot(d, d);
+          vec3 col = vec3(0.005, 0.012, 0.03);
+          col += vec3(0.5, 0.8, 0.04) * (exp(-r2 * 0.05) * 0.05 + exp(-r2 * 0.35) * 0.025) * uGlow;
+          col += vec3(0.0, 0.03, 0.09) * exp(-length(vP - vec2(-12.0, 9.0)) * 0.1);
+          gl_FragColor = vec4(col, 1.0);
+          #include <colorspace_fragment>
+        }`,
+      depthWrite: false,
+    })
+  );
+  backdrop.position.z = -8;
+  scene.add(backdrop);
 
-  const bubbles = makeBubbles(narrow() ? 360 : 640);
+  const wordmark = makeWordmark();
+  wordmark.position.z = -3;
+  scene.add(wordmark);
+
+  const bubbles = makeBubbles(narrow() ? 140 : 260);
   scene.add(bubbles);
 
   // Can rig: group (position/tilt) > spin (turns on the can's own axis) > can.
@@ -635,7 +693,6 @@ export function createCanScene({ canvas, labelUrl, onProgress = () => {}, onRead
   [
     { radius: 1.55, rise: 5.2, turns: 1.15, tilt: 0.38, speed: 0.22, offset: 0.0, thickness: 0.022, phase: 0 },
     { radius: 1.85, rise: 4.2, turns: 0.9, tilt: -0.3, speed: 0.17, offset: 0.45, thickness: 0.014, phase: 2.2 },
-    { radius: 1.35, rise: 3.0, turns: 0.7, tilt: 0.12, speed: 0.28, offset: 0.7, thickness: 0.01, phase: 4.1 },
   ].forEach((o) => ribbons.add(makeRibbon(o)));
   group.add(ribbons);
   const ribbonMats = ribbons.children.map((m) => m.material);
@@ -717,15 +774,20 @@ export function createCanScene({ canvas, labelUrl, onProgress = () => {}, onRead
   window.addEventListener('pointercancel', onUp);
 
   // ----- sizing -----
+  let prScale = 1;
   function resize() {
     const w = window.innerWidth;
     const h = window.innerHeight;
-    const pr = Math.min(window.devicePixelRatio || 1, narrow() ? 1.5 : 1.75);
+    // Resolution: capped, and lowered further if the device can't keep up (see loop).
+    const pr = Math.max(0.75, Math.min(window.devicePixelRatio || 1, narrow() ? 1.25 : 1.5) * prScale);
     renderer.setPixelRatio(pr);
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     bubbles.material.uniforms.uPR.value = pr;
+    const dist = camera.position.z - wordmark.position.z;
+    const wH = 2 * dist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    wordmark.scale.setScalar(Math.min(wH * camera.aspect * 0.94, wH * 2.6));
     readSections();
   }
   resize();
@@ -738,10 +800,19 @@ export function createCanScene({ canvas, labelUrl, onProgress = () => {}, onRead
   const cur = { ...BASE_KF };
   let first = true, frames = 0, raf = 0;
   let pourT = 0, crackT = -1, tabLift = 0, burstDone = false;
+  let frameAvg = 1 / 60, lastDrop = 0;
 
   function frame() {
     raf = requestAnimationFrame(frame);
-    const dt = Math.min(clock.getDelta(), 0.05);
+    const rawDt = clock.getDelta();
+    const dt = Math.min(rawDt, 0.05);
+    // Adaptive quality: if frames average slower than ~40 fps, step the resolution down.
+    if (rawDt < 0.25) frameAvg += (rawDt - frameAvg) * 0.05;
+    if (clock.elapsedTime > 3 && clock.elapsedTime - lastDrop > 2.5 && frameAvg > 0.025 && prScale > 0.6) {
+      prScale -= 0.15;
+      lastDrop = clock.elapsedTime;
+      resize();
+    }
     const t = clock.elapsedTime;
     const tgt = computeTarget();
     const k = first ? 1 : 1 - Math.exp(-dt * (reduced ? 10 : 4.2));
@@ -799,14 +870,13 @@ export function createCanScene({ canvas, labelUrl, onProgress = () => {}, onRead
     ribbonMats.forEach((m) => { m.uniforms.uTime.value = tm; m.uniforms.uOpacity.value = cur.glow; });
     bubbles.material.uniforms.uTime.value = reduced ? 0 : t;
 
-    // Drive the painted background: light shape + doodles that sit around the can.
-    const breathe = reduced ? 0 : Math.sin(t * 0.35);
-    setVar('--bx', cur.bx); setVar('--by', cur.by);
-    setVar('--bw', cur.bw * (1 + breathe * 0.012)); setVar('--bh', cur.bh * (1 - breathe * 0.012));
-    setVar('--brot', cur.brot + breathe * 1.5);
-    setVar('--cx', 0.5 + group.position.x / visW);
-    setVar('--cy', 0.5 - group.position.y / visH);
-    setVar('--cs', cur.s);
+    wordmark.material.opacity = cur.word;
+    wordmark.visible = cur.word > 0.01;
+    wordmark.position.y = group.position.y * ((camera.position.z - wordmark.position.z) / camera.position.z) + 1.05;
+
+    const back = (camera.position.z - backdrop.position.z) / camera.position.z;
+    backdrop.material.uniforms.uCenter.value.set(group.position.x * back, group.position.y * back);
+    backdrop.material.uniforms.uGlow.value = 0.5 + cur.glow * 0.5;
 
     renderer.render(scene, camera);
 
